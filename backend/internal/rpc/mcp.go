@@ -99,13 +99,13 @@ func mcpToolSpecs() []mcpToolSpec {
 		{
 			Name: "execute_sql",
 			Description: "通过 DSS 的 Linkis 引擎执行只读 SQL（SELECT / SHOW / DESC / EXPLAIN / WITH / USE，可用分号分隔多条），" +
+				"仅支持 SQL 引擎 hive / spark；语句中出现 INSERT/OVERWRITE/CREATE/DROP/ALTER 等写关键字会被拒绝。" +
 				"提交任务并等待终态，返回执行状态、任务 ID、错误码与错误描述；成功时附带结果首页数据（headRows/bodyRows）。" +
 				"执行能力依赖平台为该 DSS 账号开通引擎机器权限：未开通时返回平台错误（如 22004 用户不在机器 / 50079 缺少 UserCreatorLabel），" +
 				"这不是插件故障。默认 hive 引擎、最长等待 60 秒。",
 			Schema: mcpSchema(map[string]any{
 				"sql":            mcpStringProp("只读 SQL 语句，例如 select * from db.table limit 100。"),
-				"engine":         mcpStringProp("执行引擎，默认 hive；可选 spark / python 等。"),
-				"runType":        mcpStringProp("运行类型，默认按引擎推断（hive→hql，python→py，其他→sql）。"),
+				"engine":         mcpStringProp("执行引擎，默认 hive；仅支持 hive / spark。"),
 				"maxWaitSeconds": mcpIntProp("等待任务终态的最长秒数，默认 60，范围 5-300。", 5, 300),
 				"resultPageSize": mcpIntProp("成功时读取的结果行数上限，默认 100，最大 5000。", 1, 5000),
 			}, "sql"),

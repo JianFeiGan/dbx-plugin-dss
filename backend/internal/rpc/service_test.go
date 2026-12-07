@@ -255,6 +255,15 @@ func TestExecuteSQLGuardAndResult(t *testing.T) {
 	if _, text := call(`{"sql":"use probe_db; drop table probe_table"}`); !strings.Contains(text, "仅允许只读语句") {
 		t.Fatalf("guard text = %s", text)
 	}
+	if _, text := call(`{"sql":"with x as (select 1) insert into t select * from x"}`); !strings.Contains(text, "仅允许只读语句") {
+		t.Fatalf("with-insert guard text = %s", text)
+	}
+	if _, text := call(`{"sql":"select 1","engine":"python"}`); !strings.Contains(text, "仅支持 SQL 引擎") {
+		t.Fatalf("engine guard text = %s", text)
+	}
+	if _, text := call(`{"sql":"select 1","engine":"shell"}`); !strings.Contains(text, "仅支持 SQL 引擎") {
+		t.Fatalf("shell engine guard text = %s", text)
+	}
 	if got := executeCalls.Load(); got != 0 {
 		t.Fatalf("rejected sql reached upstream %d times", got)
 	}
@@ -282,6 +291,11 @@ func TestReadOnlySQLGuard(t *testing.T) {
 		"use db; select 1",
 		"explain select 1",
 		"(select 1)",
+		// 字符串字面量里的写关键字不算写语句。
+		"select * from t where name = 'update'",
+		"select \"drop\" as word",
+		// SHOW CREATE TABLE 是只读元数据查询。
+		"show create table t",
 	}
 	for _, sqlText := range allowed {
 		if !readOnlySQL(sqlText) {
@@ -297,6 +311,9 @@ func TestReadOnlySQLGuard(t *testing.T) {
 		"select 1; delete from t",
 		"/* c */ select 1",
 		"truncate table t",
+		// 首关键字合法的写语句变体。
+		"with x as (select 1) insert into t select * from x",
+		"select * from t insert overwrite table t2 select * from t",
 	}
 	for _, sqlText := range rejected {
 		if readOnlySQL(sqlText) {

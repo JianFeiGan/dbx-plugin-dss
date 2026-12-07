@@ -409,6 +409,16 @@ def main():
         denied = mcp_call("execute_sql", {"sql": "use probe_db; drop table probe_table"})
         checks.append(("execute_sql rejects write statements", is_error(denied) and "只读" in text_of(denied)))
 
+        bad_engine = mcp_call("execute_sql", {"sql": "select 1", "engine": "python"})
+        checks.append(
+            ("execute_sql rejects non-SQL engines",
+             is_error(bad_engine) and "仅支持 SQL 引擎" in text_of(bad_engine))
+        )
+        with_insert = mcp_call("execute_sql", {"sql": "with x as (select 1) insert into t select * from x"})
+        checks.append(
+            ("execute_sql rejects with-insert",
+             is_error(with_insert) and "仅允许只读语句" in text_of(with_insert))
+        )
         missing_sql = mcp_call("execute_sql", {})
         checks.append(("execute_sql requires sql", is_error(missing_sql)))
         checks.append(("rejected sql never reaches the entrance", EXECUTE_CALLS == before_executes))

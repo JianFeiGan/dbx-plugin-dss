@@ -37,7 +37,7 @@
 - `get_table_schema` 的 `fields` 保留 DSS 原始字段结构；`get_table_statistics` 原样返回 `tableStatisticInfo` / `partitionList`。
 - `list_partitions` 原样返回 `partitionInfo`，例如 `{"partitionInfo":{"isPartition":false,"tableName":"db.table"}}`。
 - `search_tables` 会下载完整库表清单后在本地过滤，适合按片段定位库表；表很多时注意 `limit`。
-- `execute_sql` 默认 hive 引擎（`runType=hql`），最长等待 60 秒（可调 5–300 秒）；任务失败不是工具错误，会如实返回 `status=Failed` 与 `errCode`/`errDesc`；成功时按与 DSS 前端相同的链路读取结果首页（`headRows` / `bodyRows` / `totalLine`）。只读校验只是客户端第一道防线，真正的边界是 DSS 账号自身权限。
+- `execute_sql` 仅支持 SQL 引擎 `hive`（默认）/ `spark`，运行类型由引擎固定推导（不接受调用方指定）；只读校验按分号逐条检查首关键字，并拒绝语句任意位置出现的 INSERT/OVERWRITE/CREATE/DROP/ALTER 等写关键字（字符串字面量除外）。最长等待 60 秒（可调 5–300 秒）；任务失败不是工具错误，会如实返回 `status=Failed` 与 `errCode`/`errDesc`；成功时按与 DSS 前端相同的链路读取结果首页（`headRows` / `bodyRows` / `totalLine`）。只读校验只是客户端第一道防线，真正的边界是 DSS 账号自身权限。
 
 ## 连接配置
 
@@ -75,7 +75,7 @@ node scripts/check-version.mjs
 npx --yes @dbx-app/plugin-cli@0.1.9 package .
 ```
 
-`scripts/probe-mcp.py` 使用本地 fake DSS 覆盖 35 项检查：10 个只读工具、登录与 Cookie 会话、单次重登、工作空间自动选择、搜索过滤与 limit、统计参数钳制、`execute_sql` 的只读拦截 / 提交 / 轮询 / 结果读取 / 平台错误返回，缺参与未知工具拒绝等。
+`scripts/probe-mcp.py` 使用本地 fake DSS 覆盖 37 项检查：10 个只读工具、登录与 Cookie 会话、单次重登、工作空间自动选择、搜索过滤与 limit、统计参数钳制、`execute_sql` 的只读拦截（含非 SQL 引擎与 WITH-INSERT）/ 提交 / 轮询 / 结果读取 / 平台错误返回，缺参与未知工具拒绝等。
 
 ### 打包产物
 

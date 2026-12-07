@@ -54,7 +54,6 @@ type Request struct {
 
 	SQL            string `json:"sql"`
 	Engine         string `json:"engine"`
-	RunType        string `json:"runType"`
 	MaxWaitSeconds int    `json:"maxWaitSeconds"`
 	ResultPageSize int    `json:"resultPageSize"`
 
@@ -365,6 +364,13 @@ func (s *Service) udfs(ctx context.Context, request Request) (any, *Error) {
 
 // ---------- 只读 SQL 执行 ----------
 
+// sqlEngineRunTypes 是 execute_sql 允许的引擎白名单与固定的运行类型。
+// 只开放 SQL 引擎：python/shell 等代码引擎会让 SQL 文本变成任意代码执行入口。
+var sqlEngineRunTypes = map[string]string{
+	"hive":  "hql",
+	"spark": "sql",
+}
+
 func (s *Service) executeSQL(ctx context.Context, request Request) (any, *Error) {
 	client, err := s.session(request.ConnectionID)
 	if err != nil {
@@ -375,15 +381,15 @@ func (s *Service) executeSQL(ctx context.Context, request Request) (any, *Error)
 		return nil, invalidParams("sql is required（单条或分号分隔的只读 SQL）")
 	}
 	if !readOnlySQL(sqlText) {
-		return nil, invalidParams("仅允许只读语句（SELECT / SHOW / DESC / DESCRIBE / EXPLAIN / WITH / USE），请改写 SQL")
+		return nil, invalidParams("仅允许只读语句（SELECT / SHOW / DESC / DESCRIBE / EXPLAIN / WITH / USE），且不得包含 INSERT/OVERWRITE/CREATE/DROP/ALTER 等写关键字，请改写 SQL")
 	}
-	engine := strings.TrimSpace(request.Engine)
+	engine := strings.ToLower(strings.TrimSpace(request.Engine))
 	if engine == "" {
 		engine = "hive"
 	}
-	runType := strings.TrimSpace(request.RunType)
-	if runType == "" {
-		runType = defaultRunType(engine)
+	runType, supported := sqlEngineRunTypes[engine]
+	if !supported {
+		return nil, invalidParams("execute_sql 仅支持 SQL 引擎（hive / spark），不支持：" + engine)
 	}
 	maxWaitSeconds := request.MaxWaitSeconds
 	if maxWaitSeconds <= 0 {
@@ -413,7 +419,17 @@ var readOnlySQLKeywords = map[string]struct{}{
 	"use":      {},
 }
 
-// readOnlySQL 逐条校验（按分号切分）语句首关键字，挡住明显的写操作；
+// readOnlySQLWriteWords 只要出现在语句里（任意位置）就判定为非只读，
+// 覆盖 WITH ... INSERT INTO、SELECT ... FROM 之后拼接的写语句等首关键字无法发现的形式。
+var readOnlySQLWriteWords = map[string]struct{}{
+	"insert": {}, "overwrite": {}, "update": {}, "delete": {}, "merge": {}, "replace": {},
+	"create": {}, "drop": {}, "alter": {}, "truncate": {}, "rename": {},
+	"load": {}, "msck": {}, "grant": {}, "revoke": {}, "set": {}, "add": {},
+	"dfs": {}, "export": {}, "import": {},
+}
+
+// readOnlySQL 逐条校验（按分号切分）：首关键字必须在白名单内，且语句中不得出现写关键字。
+// 字符串字面量会先被剥掉再扫描，避免 'update' 这类字面量误判。
 // 真正的边界仍是 DSS 账号自身权限，这里只是一道客户端防线。
 func readOnlySQL(text string) bool {
 	trimmed := strings.TrimSpace(text)
@@ -433,24 +449,68 @@ func readOnlySQL(text string) bool {
 		if statement == "" {
 			continue
 		}
-		fields := strings.Fields(strings.ToLower(statement))
+		lowered := strings.ToLower(statement)
+		fields := strings.Fields(lowered)
 		keyword := strings.TrimLeft(fields[0], "(")
 		if _, allowed := readOnlySQLKeywords[keyword]; !allowed {
+			return false
+		}
+		switch keyword {
+		case "show", "desc", "describe":
+			// SHOW CREATE TABLE / DESCRIBE 等本身只读，不做写关键字扫描。
+			continue
+		}
+		code := stripQuotedLiterals(lowered)
+		words := strings.FieldsFunc(code, func(r rune) bool {
+			return !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9') && r != '_'
+		})
+		hasSelect := false
+		for _, word := range words {
+			if word == "select" {
+				hasSelect = true
+			}
+			if _, forbidden := readOnlySQLWriteWords[word]; forbidden {
+				return false
+			}
+		}
+		if keyword == "with" && !hasSelect {
 			return false
 		}
 	}
 	return true
 }
 
-func defaultRunType(engine string) string {
-	switch strings.ToLower(engine) {
-	case "hive":
-		return "hql"
-	case "python":
-		return "py"
-	default:
-		return "sql"
+// stripQuotedLiterals 把单/双引号字符串与反引号标识符替换为空格，便于扫描关键字。
+func stripQuotedLiterals(sql string) string {
+	var out strings.Builder
+	out.Grow(len(sql))
+	for i := 0; i < len(sql); {
+		switch c := sql[i]; c {
+		case '\'', '"', '`':
+			quote := c
+			i++
+			for i < len(sql) {
+				if sql[i] == '\\' && quote != '`' {
+					i += 2
+					continue
+				}
+				if sql[i] == quote {
+					if i+1 < len(sql) && sql[i+1] == quote {
+						i += 2
+						continue
+					}
+					i++
+					break
+				}
+				i++
+			}
+			out.WriteByte(' ')
+		default:
+			out.WriteByte(c)
+			i++
+		}
 	}
+	return out.String()
 }
 
 func requireTable(request Request) (string, string, *Error) {
