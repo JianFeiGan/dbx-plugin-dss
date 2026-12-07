@@ -1,0 +1,25 @@
+{
+  "name": "DSS Query (MCP)",
+  "description": "Connect DBX to a DSS console: browse workspaces, projects, Hive databases and tables, schemas, statistics and partitions, run read-only SQL, and expose read-only MCP tools to external AI clients.",
+  "icon": "assets/plugin.svg",
+  "tags": [
+    "dss",
+    "datasphere",
+    "hive",
+    "metadata",
+    "bigdata",
+    "mcp"
+  ],
+  "permissions": [],
+  "source": "https://github.com/jianfeigan/tool_back",
+  "homepage": "https://github.com/jianfeigan/tool_back",
+  "license": "Apache-2.0",
+  "mcpTools": true,
+  "releaseNotes": "0.2.0: 新增 execute_sql 只读 SQL 执行工具（Linkis 提交 + 状态/错误返回 + 结果读取）；工作台新增查询页签。执行数据返回依赖平台为账号开通引擎权限。",
+  "localizations": {
+    "zh-CN": {
+      "name": "DSS 查询 (MCP)",
+      "description": "在 DBX 内连接 DSS 管理台，浏览工作空间、项目、Hive 库表、表结构、统计与分区，并通过只读 MCP 工具供外部 AI 使用。"
+    }
+  }
+}

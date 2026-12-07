@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSS 查询</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --panel:#fff; --line:#dfe3e8; --text:#1f2937; --muted:#6b7280; --accent:#2563eb; --danger:#b91c1c; --chip:#eef2f5; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111827; --panel:#1f2937; --line:#374151; --text:#e5e7eb; --muted:#9ca3af; --accent:#60a5fa; --danger:#fca5a5; --chip:#263244; --ok:#4ade80; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 18px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; }
+  header .muted { color:var(--muted); font-size:12px; }
+  main { padding:16px 18px 32px; max-width:1500px; margin:0 auto; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:12px; }
+  .field { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  select, input, button, textarea { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 9px; }
+  input[type="text"] { min-width:200px; }
+  textarea { width:100%; min-height:84px; resize:vertical; font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .meta { display:flex; gap:10px; flex-wrap:wrap; color:var(--muted); font-size:12px; margin-bottom:8px; min-height:18px; }
+  .pill { font-size:11px; color:var(--muted); border:1px solid var(--line); padding:1px 6px; border-radius:999px; white-space:nowrap; }
+  .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .layout { display:grid; grid-template-columns:minmax(280px,0.9fr) minmax(0,1.6fr); gap:14px; }
+  @media (max-width: 1050px) { .layout { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; min-height:240px; display:flex; flex-direction:column; min-width:0; }
+  .panel h2 { font-size:13px; margin:0 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; display:flex; align-items:center; gap:8px; }
+  .panel h2 .tiny { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:400; }
+  .tiny { padding:2px 8px; font-size:11px; }
+  .tableWrap { overflow:auto; max-height:68vh; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { position:sticky; top:0; background:var(--panel); color:var(--muted); font-weight:600; z-index:1; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:var(--bg); }
+  tbody tr.active { outline:1px solid var(--accent); outline-offset:-1px; }
+  pre { margin:0; padding:10px; background:var(--bg); border:1px solid var(--line); border-radius:6px; max-height:56vh; overflow:auto; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; word-break:break-word; }
+  .status { margin-left:auto; font-size:12px; color:var(--muted); }
+  .status.error { color:var(--danger); }
+  .empty { color:var(--muted); padding:12px 4px; }
+  .hidden { display:none; }
+  .tabs { display:flex; gap:6px; padding:0 18px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tab { border:none; border-bottom:2px solid transparent; border-radius:0; background:transparent; padding:10px 6px; color:var(--muted); }
+  .tab.active { color:var(--text); border-bottom-color:var(--accent); font-weight:600; }
+  .subtabs { display:flex; gap:6px; margin-bottom:10px; }
+  .subtab { padding:3px 10px; font-size:12px; border-radius:999px; }
+  .subtab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .hint { color:var(--muted); font-size:12px; line-height:1.6; margin-bottom:8px; }
+  .stack { display:flex; flex-direction:column; gap:10px; }
+  .kv { display:grid; grid-template-columns:140px minmax(0,1fr); gap:2px 12px; font-size:12px; }
+  .kv div { padding:3px 0; border-bottom:1px solid var(--line); overflow:hidden; text-overflow:ellipsis; }
+  .kv .k { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>DSS 查询</h1>
+  <span class="muted" id="connectionName"></span>
+  <span class="status" id="status"></span>
+</header>
+<nav class="tabs">
+  <button class="tab active" data-view="db">数据库</button>
+  <button class="tab" data-view="query">查询</button>
+  <button class="tab" data-view="workspace">工作空间</button>
+  <button class="tab" data-view="udf">UDF</button>
+</nav>
+<main>
+  <section id="viewDb">
+    <div class="toolbar">
+      <label class="field">数据库
+        <select id="database"><option value="">选择数据库</option></select>
+      </label>
+      <label class="field">表名搜索
+        <input id="tableFilter" type="text" placeholder="表名片段">
+      </label>
+      <button id="reloadDb">刷新库表</button>
+    </div>
+    <div class="layout">
+      <div class="panel">
+        <h2>表 <span class="tiny" id="tableMeta"></span></h2>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>表名</th><th>类型</th><th>创建者</th></tr></thead>
+            <tbody id="tableRows"><tr><td colspan="3" class="empty">选择数据库后加载</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>表详情 <span class="tiny" id="detailTitle"></span></h2>
+        <div class="subtabs">
+          <button class="subtab active" data-detail="schema">结构</button>
+          <button class="subtab" data-detail="stats">统计</button>
+          <button class="subtab" data-detail="partitions">分区</button>
+        </div>
+        <div id="schemaPane" class="stack"><div class="empty">选择左侧表查看结构</div></div>
+        <div id="statsPane" class="stack hidden"><pre class="empty">尚未加载</pre></div>
+        <div id="partitionsPane" class="stack hidden"><pre class="empty">尚未加载</pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="viewQuery" class="hidden">
+    <div class="panel" style="margin-bottom:12px">
+      <h2>只读 SQL <span class="tiny">SELECT / SHOW / DESC / EXPLAIN / WITH / USE</span></h2>
+      <textarea id="sqlText" placeholder="select * from db.table limit 100"></textarea>
+      <div class="toolbar" style="margin:10px 0 0">
+        <label class="field">引擎
+          <select id="sqlEngine">
+            <option value="hive">hive</option>
+            <option value="spark">spark</option>
+            <option value="python">python</option>
+          </select>
+        </label>
+        <label class="field">最长等待（秒）
+          <input id="sqlWait" type="number" value="60" min="5" max="300" style="width:90px">
+        </label>
+        <button id="runSql" class="primary">执行</button>
+        <button id="clearSql">清空</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>结果 <span class="tiny" id="sqlStatus"></span></h2>
+      <div class="meta" id="sqlMeta"></div>
+      <div id="sqlError" class="empty hidden"></div>
+      <div class="tableWrap" id="sqlTableWrap"></div>
+      <pre id="sqlRaw" class="hidden"></pre>
+    </div>
+  </section>
+
+  <section id="viewWorkspace" class="hidden">
+    <div class="toolbar">
+      <button id="reloadWorkspaces">刷新工作空间</button>
+    </div>
+    <div class="layout">
+      <div class="panel">
+        <h2>工作空间 <span class="tiny" id="workspaceMeta"></span></h2>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>名称</th><th>ID</th><th>类型</th><th>创建者</th></tr></thead>
+            <tbody id="workspaceRows"><tr><td colspan="4" class="empty">尚未加载</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>项目 <span class="tiny" id="projectMeta"></span></h2>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>名称</th><th>ID</th><th>创建者</th></tr></thead>
+            <tbody id="projectRows"><tr><td colspan="3" class="empty">选择工作空间查看项目</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="viewUdf" class="hidden">
+    <div class="toolbar">
+      <button id="reloadUdf">刷新 UDF</button>
+    </div>
+    <div class="panel">
+      <h2>UDF 树</h2>
+      <pre id="udfResult" class="empty">尚未加载</pre>
+    </div>
+  </section>
+</main>
+<script>
+  const plugin = window.dbxPlugin;
+  const state = {
+    connectionId: "",
+    databases: [],
+    tables: [],
+    selectedDatabase: "",
+    selectedTable: "",
+    detail: "schema",
+    workspaces: [],
+  };
+  const $ = (id) => document.getElementById(id);
+
+  function setStatus(text, isError = false) {
+    const el = $("status");
+    el.textContent = text || "";
+    el.classList.toggle("error", isError);
+  }
+
+  function normalizeError(error) {
+    const message = typeof error === "string" ? error : (error && error.message) || JSON.stringify(error || "unknown error");
+    return message.replace(/^[a-z_]+:\s*/, "");
+  }
+
+  async function invoke(method, params = {}, timeoutMs = 60000) {
+    if (!plugin) throw new Error("DBX 宿主桥不可用");
+    await plugin.ready;
+    return plugin.invoke(method, { connectionId: state.connectionId, ...params }, { timeoutMs });
+  }
+
+  function option(select, value, label) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    select.appendChild(opt);
+  }
+
+  function fillSelect(select, values, placeholder, labelOf, valueOf) {
+    select.innerHTML = "";
+    option(select, "", placeholder);
+    for (const item of values) {
+      option(select, valueOf ? valueOf(item) : item, labelOf ? labelOf(item) : String(item));
+    }
+  }
+
+  function pretty(value) {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "string") return value;
+    try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+  }
+
+  function renderJson(el, value, emptyText) {
+    const text = pretty(value);
+    el.textContent = text || emptyText;
+    el.classList.toggle("empty", !text);
+  }
+
+  function switchView(view) {
+    for (const tab of document.querySelectorAll(".tab")) tab.classList.toggle("active", tab.dataset.view === view);
+    $("viewDb").classList.toggle("hidden", view !== "db");
+    $("viewQuery").classList.toggle("hidden", view !== "query");
+    $("viewWorkspace").classList.toggle("hidden", view !== "workspace");
+    $("viewUdf").classList.toggle("hidden", view !== "udf");
+    if (view === "workspace" && !state.workspaces.length) loadWorkspaces();
+    if (view === "udf") loadUdf();
+    if (view === "query") $("sqlText").focus();
+  }
+
+  function switchDetail(detail) {
+    state.detail = detail;
+    for (const tab of document.querySelectorAll(".subtab")) tab.classList.toggle("active", tab.dataset.detail === detail);
+    $("schemaPane").classList.toggle("hidden", detail !== "schema");
+    $("statsPane").classList.toggle("hidden", detail !== "stats");
+    $("partitionsPane").classList.toggle("hidden", detail !== "partitions");
+  }
+
+  // ---------- 数据库与表 ----------
+  async function loadDatabases() {
+    setStatus("加载数据库…");
+    const result = await invoke("dss/databases");
+    state.databases = result.databases || [];
+    fillSelect($("database"), state.databases, "选择数据库");
+    setStatus(`共 ${result.total ?? state.databases.length} 个数据库`);
+    if (state.databases.length && !$("database").value) {
+      $("database").value = state.databases[0];
+    }
+    await loadTables();
+  }
+
+  async function loadTables() {
+    const database = $("database").value;
+    state.selectedDatabase = database;
+    state.selectedTable = "";
+    $("detailTitle").textContent = "";
+    clearDetail();
+    if (!database) {
+      state.tables = [];
+      renderTables();
+      return;
+    }
+    setStatus(`加载 ${database} 的表…`);
+    const result = await invoke("dss/tables", { database });
+    state.tables = result.tables || [];
+    renderTables();
+    setStatus(`${database}：${result.total ?? state.tables.length} 张表`);
+  }
+
+  function renderTables() {
+    const body = $("tableRows");
+    body.innerHTML = "";
+    const filter = $("tableFilter").value.trim().toLowerCase();
+    const rows = state.tables.filter((t) => !filter || String(t.tableName || "").toLowerCase().includes(filter));
+    $("tableMeta").textContent = `${rows.length} / ${state.tables.length}`;
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 3;
+      td.className = "empty";
+      td.textContent = state.selectedDatabase ? "没有匹配的表" : "选择数据库后加载";
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    for (const table of rows) {
+      const tr = document.createElement("tr");
+      tr.classList.toggle("active", table.tableName === state.selectedTable);
+      tr.onclick = () => selectTable(table.tableName);
+      const name = document.createElement("td");
+      name.textContent = table.tableName || "";
+      const type = document.createElement("td");
+      const pill = document.createElement("span");
+      pill.className = "pill";
+      pill.textContent = table.isView ? "视图" : "表";
+      type.appendChild(pill);
+      const creator = document.createElement("td");
+      creator.textContent = table.createdBy || "";
+      tr.append(name, type, creator);
+      body.appendChild(tr);
+    }
+  }
+
+  function clearDetail() {
+    $("schemaPane").innerHTML = '<div class="empty">选择左侧表查看结构</div>';
+    $("statsPane").innerHTML = '<pre class="empty">尚未加载</pre>';
+    $("partitionsPane").innerHTML = '<pre class="empty">尚未加载</pre>';
+  }
+
+  async function selectTable(table) {
+    state.selectedTable = table;
+    renderTables();
+    $("detailTitle").textContent = `${state.selectedDatabase}.${table}`;
+    switchDetail("schema");
+    $("schemaPane").innerHTML = '<div class="empty">加载中…</div>';
+    $("statsPane").innerHTML = '<pre class="empty">尚未加载</pre>';
+    $("partitionsPane").innerHTML = '<pre class="empty">尚未加载</pre>';
+    try {
+      const schema = await invoke("dss/tableSchema", { database: state.selectedDatabase, table });
+      renderSchema(schema);
+    } catch (error) {
+      $("schemaPane").innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "empty";
+      div.textContent = normalizeError(error);
+      $("schemaPane").appendChild(div);
+    }
+  }
+
+  function renderSchema(schema) {
+    const pane = $("schemaPane");
+    pane.innerHTML = "";
+    const base = (schema && schema.baseInfo && schema.baseInfo.base) || {};
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    for (const part of [
+      schema.table,
+      base.creator ? `创建者 ${base.creator}` : "",
+      base.partitionTable ? "分区表" : "非分区表",
+      (schema.fields || []).length + " 个字段",
+    ].filter(Boolean)) {
+      const pill = document.createElement("span");
+      pill.className = "pill";
+      pill.textContent = part;
+      meta.appendChild(pill);
+    }
+    pane.appendChild(meta);
+    if (base.comment) {
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = base.comment;
+      pane.appendChild(hint);
+    }
+    const queryButton = document.createElement("button");
+    queryButton.className = "tiny";
+    queryButton.style.alignSelf = "flex-start";
+    queryButton.textContent = "查询该表前 100 行";
+    queryButton.onclick = () => {
+      $("sqlText").value = `select * from ${schema.database}.${schema.table} limit 100`;
+      switchView("query");
+    };
+    pane.appendChild(queryButton);
+    const wrap = document.createElement("div");
+    wrap.className = "tableWrap";
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>字段</th><th>类型</th><th>分区</th><th>注释</th></tr></thead>";
+    const body = document.createElement("tbody");
+    for (const field of schema.fields || []) {
+      const tr = document.createElement("tr");
+      tr.style.cursor = "default";
+      const name = document.createElement("td");
+      name.textContent = field.name || "";
+      const type = document.createElement("td");
+      type.textContent = field.type || "";
+      const partition = document.createElement("td");
+      partition.textContent = field.partitionField ? "是" : "";
+      const comment = document.createElement("td");
+      comment.textContent = field.comment || "";
+      tr.append(name, type, partition, comment);
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    wrap.appendChild(table);
+    pane.appendChild(wrap);
+  }
+
+  async function loadStats() {
+    if (!state.selectedTable) return;
+    $("statsPane").innerHTML = '<pre class="empty">加载中…</pre>';
+    try {
+      const stats = await invoke("dss/tableStatistics", { database: state.selectedDatabase, table: state.selectedTable });
+      const pre = document.createElement("pre");
+      pre.textContent = pretty(stats) || "无统计信息";
+      $("statsPane").innerHTML = "";
+      $("statsPane").appendChild(pre);
+    } catch (error) {
+      $("statsPane").innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "empty";
+      div.textContent = normalizeError(error);
+      $("statsPane").appendChild(div);
+    }
+  }
+
+  async function loadPartitions() {
+    if (!state.selectedTable) return;
+    $("partitionsPane").innerHTML = '<pre class="empty">加载中…</pre>';
+    try {
+      const info = await invoke("dss/partitions", { database: state.selectedDatabase, table: state.selectedTable });
+      const pre = document.createElement("pre");
+      pre.textContent = pretty(info) || "无分区信息";
+      $("partitionsPane").innerHTML = "";
+      $("partitionsPane").appendChild(pre);
+    } catch (error) {
+      $("partitionsPane").innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "empty";
+      div.textContent = normalizeError(error);
+      $("partitionsPane").appendChild(div);
+    }
+  }
+
+  // ---------- 工作空间 ----------
+  async function loadWorkspaces() {
+    setStatus("加载工作空间…");
+    const result = await invoke("dss/workspaces");
+    state.workspaces = result.workspaces || [];
+    renderWorkspaces();
+    setStatus(`共 ${result.total ?? state.workspaces.length} 个工作空间`);
+  }
+
+  function renderWorkspaces() {
+    const body = $("workspaceRows");
+    body.innerHTML = "";
+    $("workspaceMeta").textContent = String(state.workspaces.length);
+    if (!state.workspaces.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.className = "empty";
+      td.textContent = "没有可见的工作空间";
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    for (const workspace of state.workspaces) {
+      const tr = document.createElement("tr");
+      tr.onclick = () => loadProjects(workspace.id, workspace.name);
+      const name = document.createElement("td");
+      name.textContent = workspace.name || "";
+      const id = document.createElement("td");
+      id.textContent = workspace.id ?? "";
+      const type = document.createElement("td");
+      type.textContent = workspace.workspaceType || "";
+      const creator = document.createElement("td");
+      creator.textContent = workspace.createBy || "";
+      tr.append(name, id, type, creator);
+      body.appendChild(tr);
+    }
+  }
+
+  async function loadProjects(workspaceId, name) {
+    $("projectMeta").textContent = name || String(workspaceId);
+    $("projectRows").innerHTML = '<tr><td colspan="3" class="empty">加载中…</td></tr>';
+    try {
+      const result = await invoke("dss/projects", { workspaceId });
+      const projects = result.projects || [];
+      const body = $("projectRows");
+      body.innerHTML = "";
+      if (!projects.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 3;
+        td.className = "empty";
+        td.textContent = "该工作空间没有项目";
+        tr.appendChild(td);
+        body.appendChild(tr);
+        return;
+      }
+      for (const project of projects) {
+        const tr = document.createElement("tr");
+        tr.style.cursor = "default";
+        const nameCell = document.createElement("td");
+        nameCell.textContent = project.name || "";
+        const idCell = document.createElement("td");
+        idCell.textContent = project.id ?? "";
+        const creator = document.createElement("td");
+        creator.textContent = project.createBy || project.creator || "";
+        tr.append(nameCell, idCell, creator);
+        body.appendChild(tr);
+      }
+    } catch (error) {
+      $("projectRows").innerHTML = "";
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 3;
+      td.className = "empty";
+      td.textContent = normalizeError(error);
+      tr.appendChild(td);
+      $("projectRows").appendChild(tr);
+    }
+  }
+
+  // ---------- UDF ----------
+  async function loadUdf() {
+    const el = $("udfResult");
+    el.classList.remove("empty");
+    el.textContent = "加载中…";
+    try {
+      const data = await invoke("dss/udfs");
+      renderJson(el, data, "没有可见的 UDF");
+    } catch (error) {
+      el.classList.add("empty");
+      el.textContent = normalizeError(error);
+    }
+  }
+
+  // ---------- 只读 SQL 查询 ----------
+  function cellText(value) {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "object") {
+      try { return JSON.stringify(value); } catch { return String(value); }
+    }
+    return String(value);
+  }
+
+  function renderSqlMeta(result) {
+    const meta = $("sqlMeta");
+    meta.innerHTML = "";
+    const parts = [];
+    if (result.taskID) parts.push(`任务 #${result.taskID}`);
+    if (result.engine) parts.push(result.engine);
+    if (result.elapsedSeconds !== undefined && result.elapsedSeconds !== null) parts.push(`${result.elapsedSeconds}s`);
+    if (result.timedOut) parts.push("等待超时，任务仍在运行");
+    if (result.resultPath) parts.push(result.resultPath);
+    for (const part of parts) {
+      const pill = document.createElement("span");
+      pill.className = "pill" + (result.status === "Succeed" ? " ok" : "");
+      pill.textContent = part;
+      meta.appendChild(pill);
+    }
+  }
+
+  function renderQueryResult(result) {
+    const wrap = $("sqlTableWrap");
+    const raw = $("sqlRaw");
+    wrap.innerHTML = "";
+    raw.classList.add("hidden");
+    raw.textContent = "";
+    $("sqlError").classList.add("hidden");
+    $("sqlError").textContent = "";
+    $("sqlStatus").textContent = result ? (result.status || "") : "";
+    if (!result) { $("sqlMeta").innerHTML = ""; return; }
+    renderSqlMeta(result);
+    const problems = [];
+    if (result.errCode || result.errDesc) problems.push(`平台错误 ${result.errCode || ""} ${result.errDesc || ""}`.trim());
+    if (result.taskError) problems.push(`任务查询失败：${result.taskError}`);
+    if (result.resultError) problems.push(`结果读取失败：${result.resultError}`);
+    if (problems.length) {
+      $("sqlError").classList.remove("hidden");
+      $("sqlError").textContent = problems.join("；");
+    }
+    const data = result.result;
+    let rendered = false;
+    if (data && Array.isArray(data.headRows) && Array.isArray(data.bodyRows)) {
+      let header = null;
+      if (data.headRows.length && Array.isArray(data.headRows[0])) header = data.headRows[0].map(cellText);
+      else if (data.headRows.length && typeof data.headRows[0] !== "object") header = data.headRows.map(cellText);
+      const rows = data.bodyRows.map((row) => (Array.isArray(row) ? row : (row && typeof row === "object" ? Object.values(row) : [row])));
+      const table = document.createElement("table");
+      if (header) {
+        const thead = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        for (const cell of header) {
+          const th = document.createElement("th");
+          th.textContent = cell;
+          headRow.appendChild(th);
+        }
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+      }
+      const body = document.createElement("tbody");
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+        tr.style.cursor = "default";
+        for (const value of row) {
+          const td = document.createElement("td");
+          td.textContent = cellText(value);
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      }
+      table.appendChild(body);
+      wrap.appendChild(table);
+      const foot = document.createElement("div");
+      foot.className = "hint";
+      foot.textContent = `共 ${data.totalLine ?? rows.length} 行${data.path ? ` · ${data.path}` : ""}`;
+      wrap.appendChild(foot);
+      rendered = true;
+    }
+    if (!rendered) {
+      raw.classList.remove("hidden");
+      raw.classList.toggle("empty", !Object.keys(result).length);
+      raw.textContent = pretty(result) || "无返回内容";
+    }
+  }
+
+  async function runSql() {
+    const sql = $("sqlText").value.trim();
+    if (!sql) {
+      setStatus("请输入 SQL", true);
+      $("sqlText").focus();
+      return;
+    }
+    const engine = $("sqlEngine").value;
+    const wait = Math.min(300, Math.max(5, parseInt($("sqlWait").value, 10) || 60));
+    $("sqlWait").value = wait;
+    $("runSql").disabled = true;
+    renderQueryResult(null);
+    $("sqlStatus").textContent = "执行中…";
+    setStatus(`提交 ${engine} 查询，最长等待 ${wait} 秒…`);
+    try {
+      const result = await invoke("dss/executeSql", { sql, engine, maxWaitSeconds: wait }, (wait + 30) * 1000);
+      renderQueryResult(result);
+      setStatus(`任务 ${result.taskID ?? "?"}：${result.status ?? "?"}`, result.status !== "Succeed");
+    } catch (error) {
+      $("sqlStatus").textContent = "";
+      $("sqlError").classList.remove("hidden");
+      $("sqlError").textContent = normalizeError(error);
+      setStatus("查询失败", true);
+    } finally {
+      $("runSql").disabled = false;
+    }
+  }
+
+  // ---------- 初始化 ----------
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.onclick = () => switchView(tab.dataset.view);
+  });
+  document.querySelectorAll(".subtab").forEach((tab) => {
+    tab.onclick = () => {
+      switchDetail(tab.dataset.detail);
+      if (tab.dataset.detail === "stats") loadStats();
+      if (tab.dataset.detail === "partitions") loadPartitions();
+    };
+  });
+  $("database").onchange = loadTables;
+  $("tableFilter").oninput = renderTables;
+  $("reloadDb").onclick = () => loadDatabases();
+  $("reloadWorkspaces").onclick = () => loadWorkspaces();
+  $("reloadUdf").onclick = () => loadUdf();
+  $("runSql").onclick = runSql;
+  $("clearSql").onclick = () => {
+    $("sqlText").value = "";
+    renderQueryResult(null);
+  };
+  $("sqlText").addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      runSql();
+    }
+  });
+
+  (async () => {
+    try {
+      await plugin.ready;
+      const context = plugin.context || {};
+      state.connectionId = context.connectionId || "";
+      $("connectionName").textContent = context.connectionName || context.name || "";
+      await loadDatabases();
+    } catch (error) {
+      setStatus(normalizeError(error), true);
+    }
+  })();
+</script>
+</body>
+</html>

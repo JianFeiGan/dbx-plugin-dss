@@ -1,0 +1,9 @@
+{
+  "name": "dbx-plugin-dss",
+  "private": true,
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "scripts": {
+    "check": "node scripts/check-version.mjs"
+  }
+}
