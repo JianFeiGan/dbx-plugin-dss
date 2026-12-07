@@ -11,11 +11,11 @@
     "mcp"
   ],
   "permissions": [],
-  "source": "https://github.com/jianfeigan/tool_back",
-  "homepage": "https://github.com/jianfeigan/tool_back",
+  "source": "https://github.com/JianFeiGan/dbx-plugin-dss",
+  "homepage": "https://github.com/JianFeiGan/dbx-plugin-dss",
   "license": "Apache-2.0",
   "mcpTools": true,
-  "releaseNotes": "0.2.0: 新增 execute_sql 只读 SQL 执行工具（Linkis 提交 + 状态/错误返回 + 结果读取）；工作台新增查询页签。执行数据返回依赖平台为账号开通引擎权限。",
+  "releaseNotes": "0.2.1: execute_sql now accepts only SQL engines (hive/spark) with a fixed run type, and the read-only guard rejects write keywords anywhere in a statement (e.g. WITH ... INSERT); pre-release cleanup of internal endpoints/identifiers. 0.2.0: 新增 execute_sql 只读 SQL 执行工具（Linkis 提交 + 状态/错误返回 + 结果读取）；工作台新增查询页签。执行数据返回依赖平台为账号开通引擎权限。",
   "localizations": {
     "zh-CN": {
       "name": "DSS 查询 (MCP)",

@@ -4,7 +4,7 @@
 
 - 插件 ID：`io.github.jianfeigan.dss`
 - 连接类型：`dss-mcp`
-- 版本：`0.2.0`
+- 版本：`0.2.1`
 - 形态：Go sidecar + 单文件静态工作台
 - 许可证：Apache-2.0
 
@@ -79,9 +79,7 @@ npx --yes @dbx-app/plugin-cli@0.1.9 package .
 
 ### 打包产物
 
-- 路径：`dist/io.github.jianfeigan.dss-0.2.0-darwin-arm64.dbxp`
-- 大小：`5,525,839` 字节
-- SHA256：`242c7d62eb4707eba6ac779dd99afb606766074fce6ce2ecea2dee050835ce6b`
+发布由 GitHub Release 触发（`.github/workflows/plugin-release.yml` 调用官方 reusable workflow），自动为 5 个平台构建未签名 `.dbxp` 与 `artifact.json`，见 [Releases](https://github.com/JianFeiGan/dbx-plugin-dss/releases)。
 
 安装：DBX 插件中心 → 设置 → 允许未签名开发包 → 从文件安装对应 `.dbxp`。
 
