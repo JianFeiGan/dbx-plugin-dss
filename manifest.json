@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "io.github.jianfeigan.dss",
   "name": "DSS 查询 (MCP)",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "jianfeigan",
   "description": "在 DBX 内浏览 DSS 工作空间、数据库、表结构与统计信息（含分区），通过只读 MCP 工具供外部 AI 使用，并支持提交只读 SQL 查询。",
   "source": "https://github.com/JianFeiGan/dbx-plugin-dss",
